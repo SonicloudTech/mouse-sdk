@@ -8,15 +8,20 @@
 
 交付包中的第三方运行期文件：
 
-【Windows x64 包（uMouseSdk.dll）】
+【Windows x64 包（uMouseSdk.dll，SDK 0.5.0）】
   - avcodec-58.dll / avutil-56.dll （FFmpeg 4.2.1，LGPL v2.1+，动态链接）
 
-【macOS arm64 包（libuMouseSdk.dylib）】
+【Linux x86_64 / aarch64 包（libuMouseSdk.so，SDK 0.5.0）】
+  - libavcodec.so.58*（→ 58.134.100）/ libavutil.so.56*（→ 56.70.100）
+    （FFmpeg 4.4.4 定制裁剪构建，LGPL v2.1+，仅含 sbc 解码器与 sbc 解析器，
+    未启用 GPL 组件，动态链接，与主库同目录经 $ORIGIN 加载）
+
+【macOS arm64 包（libuMouseSdk.dylib，SDK 0.4.20）】
   - libavcodec.62.dylib（→ libavcodec.62.28.102.dylib）/ libavutil.60.dylib
     （→ libavutil.60.26.102.dylib）（FFmpeg 8.1.2 定制裁剪构建，LGPL v2.1+，
     仅含 sbc / adpcm_ima_wav 音频解码器，未启用 GPL 组件，动态链接）
 
-（HIDAPI 在两个平台均以源码形式静态编入主库，非独立文件；BSD 许可仅需保留
+（HIDAPI 在三个平台均以源码形式静态编入主库，非独立文件；BSD 许可仅需保留
   署名，见第 2 节。）
 
 重要合规约束（务必遵守）：
@@ -31,12 +36,14 @@
 --------------------------------------------------------------------------------
 用途      : 音频解码（SBC 软解、ADPCM 等）
 版本      : Windows 包 4.2.1（libavcodec 58.x / libavutil 56.31.100）；
+            Linux 包 4.4.4 定制构建（libavcodec 58.134.100 / libavutil 56.70.100）；
             macOS 包 8.1.2 定制构建（libavcodec 62.28.102 / libavutil 60.26.102）
 主页      : https://ffmpeg.org
 许可证    : GNU Lesser General Public License, version 2.1 or later (LGPL-2.1+)
-            两个平台的构建均**未**启用 --enable-gpl、**未**启用 --enable-nonfree，
-            以 LGPL 方式授权。macOS 包为按 SDK 实际使用的解码器裁剪的最小构建
-            （构建配置见包内 README，可复现）。
+            三个平台的构建均**未**启用 --enable-gpl、**未**启用 --enable-nonfree，
+            以 LGPL 方式授权。Linux 与 macOS 包为按 SDK 实际使用的解码器裁剪的
+            最小构建（Linux 构建配置见包内 THIRD_PARTY_LICENSES.txt，可复现；
+            macOS 构建配置见包内 README）。
 版权      : Copyright (c) 2006 Michael Niedermayer <michaelni@gmx.at> 等 FFmpeg 贡献者
             This software uses libraries from the FFmpeg project under the LGPLv2.1.
 
@@ -45,7 +52,7 @@ LGPL 要求的义务（本发布物履行方式）：
   (b) 声明使用了 FFmpeg 并标注其为 LGPL 授权（即本节）
   (c) 以动态库形式提供，最终用户可用兼容版本的同名动态库自行替换
   (d) 提供所用 FFmpeg 版本的对应源码获取途径：
-      https://ffmpeg.org/releases/ （macOS 包的精确构建配置见包内 README）
+      https://ffmpeg.org/releases/ （精确构建配置见各包内说明文件）
 
 --------------------------------------------------------------------------------
  2. HIDAPI
@@ -63,6 +70,40 @@ BSD-3-Clause 要求的义务（本发布物履行方式）：
   (c) 见随附文件 LICENSE.hidapi-bsd（BSD-3-Clause 全文）
 
 --------------------------------------------------------------------------------
+ 3. cpp-httplib（Windows / Linux 包）
+--------------------------------------------------------------------------------
+用途      : HTTP/HTTPS 客户端（音频文件 HTTPS 上传，单头文件静态编入主库）
+版本      : 0.52.0（源码内联）
+主页      : https://github.com/yhirose/cpp-httplib
+许可证    : The MIT License (MIT) —— 商用友好，无 copyleft 义务
+版权      : Copyright (c) 2017 yhirose
+
+MIT 要求的义务（本发布物履行方式）：
+  (a) 保留上述版权声明与本许可声明（即本节）
+
+--------------------------------------------------------------------------------
+ 4. mbed TLS（Windows / Linux 包）
+--------------------------------------------------------------------------------
+用途      : TLS/SSL 加密层（HTTPS 上传的 TLS 握手与加解密，静态编入主库，
+            交付物中不出现独立的 openssl/libssl 动态库）
+版本      : 3.6.7 LTS（静态库，源码见 https://github.com/Mbed-TLS/mbedtls）
+主页      : https://www.trustedfirmware.org/projects/mbed-tls/
+许可证    : Apache License 2.0 OR GPL-2.0-or-later（双协议）
+            **本产品选择按 Apache-2.0 许可使用**（商用友好，无 copyleft 义务）
+版权      : Copyright The Mbed TLS Contributors
+
+Apache-2.0 要求的义务（本发布物履行方式）：
+  (a) 保留上述版权声明与本许可声明（即本节）
+  (b) 注明所做的重要修改（本构建排除了 3rdparty/everest SIMD 子模块，
+      改用 mbedTLS 内置纯 C 的 Curve25519 实现，TLS 功能不受影响）
+
+--------------------------------------------------------------------------------
+ 5. yyjson 0.10.0（Windows / Linux 包）
+ 用途：上传响应、Token 响应及缓存的严格 JSON 解析（启用音频上传构建时）。
+ 许可证：MIT；Copyright (c) 2020 YaoYuan <ibireme@gmail.com>。
+ 原样复用 ASRTools 已纳入的源码，未修改解析器；完整许可见包内
+ licenses/yyjson-LICENSE.txt。
+ --------------------------------------------------------------------------------
  备注：uMouseSdk 自身代码（含 umouse_sdk.*、uMouseService 传输层、MouseCommon
  协议/音频、ScCommon、自研 btble 蓝牙栈）为声云（安徽声云）版权所有，授权条款
  以随附的商业授权协议为准，不适用于本文件所述第三方许可证。

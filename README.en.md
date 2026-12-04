@@ -2,9 +2,9 @@
 
 [简体中文](README.md) | **English**
 
-[![release](https://img.shields.io/badge/release-v0.4.20-blue)](https://github.com/SonicloudTech/mouse-sdk/releases/tag/v0.4.20) ![ABI](https://img.shields.io/badge/ABI-pure%20C-9cf) [![samples](https://img.shields.io/badge/demo%20samples-MIT-green)](LICENSE)
+[![release](https://img.shields.io/badge/release-v0.5.0-blue)](https://github.com/SonicloudTech/mouse-sdk/releases/tag/v0.5.0) ![ABI](https://img.shields.io/badge/ABI-pure%20C-9cf) [![samples](https://img.shields.io/badge/demo%20samples-MIT-green)](LICENSE)
 
-**SoniCloud Smart Mouse SDK (uMouse SDK)** connects USB HID and BLE devices through a unified C ABI, providing device discovery, connection management, key events, JSON device information, and PCM audio for hardware vendors, application developers, and system integrators. Call it from C/C++, C#, Python, or Electron / Node.js.
+**SoniCloud Smart Mouse SDK (uMouse SDK)** connects USB HID and BLE devices through a unified C ABI, providing device discovery, connection management, key events, JSON device information, and PCM audio for hardware vendors, application developers, and system integrators. Since 0.5.0 it also supports the **standalone clip-on microphone (clipMic, new V1.x protocol)** out of the box — coexisting with smart mice in one process, with zero changes to existing integrations. Call it from C/C++, C#, Python, or Electron / Node.js.
 
 Requires compatible SoniCloud hardware or your own hardware adapted through RAW mode; installing the SDK does not add these capabilities to an arbitrary mouse. This repository provides **binary SDK packages, a public header, documentation, and MIT-licensed sample code**. See the [license scope](#license-scope) for SDK binaries and proprietary protocols.
 
@@ -14,12 +14,14 @@ Requires compatible SoniCloud hardware or your own hardware adapted through RAW 
 
 | Resource | Link |
 |---|---|
-| Windows 10 / 11 x64 · SDK 0.4.20 | [Download Windows ZIP](https://github.com/SonicloudTech/mouse-sdk/releases/download/v0.4.20/uMouseSdk_0.4.20_Windows_10-11_x64.zip) |
+| Windows 10 / 11 x64 · SDK 0.5.0 | [Download Windows ZIP](https://github.com/SonicloudTech/mouse-sdk/releases/download/v0.5.0/uMouseSdk_0.5.0_Windows_10-11_x64.zip) |
+| Linux x86_64 (UOS / Kylin / FangDe / generic distros) · SDK 0.5.0 | [Download Linux x64 tar.gz](https://github.com/SonicloudTech/mouse-sdk/releases/download/v0.5.0/uMouseSdk_0.5.0_Linux_x64.tar.gz) |
+| Linux ARM64 (Phytium / Kunpeng, etc.) · SDK 0.5.0 | [Download Linux arm64 tar.gz](https://github.com/SonicloudTech/mouse-sdk/releases/download/v0.5.0/uMouseSdk_0.5.0_Linux_arm64.tar.gz) |
 | macOS 11+ ARM64 · SDK 0.4.20 | [Download Apple Silicon ZIP](https://github.com/SonicloudTech/mouse-sdk/releases/download/v0.4.20/uMouseSdk_0.4.20_macOS_11_arm64.zip) |
 | Release notes and all releases | [GitHub Releases](https://github.com/SonicloudTech/mouse-sdk/releases) |
-| Full integration documentation v2.2 | [English guide](docs/Integration-Guide.en.md) · [中文指南](docs/第三方接入说明.md) |
+| Full integration documentation v2.3 | [English guide](docs/Integration-Guide.en.md) · [中文指南](docs/第三方接入说明.md) |
 | C samples and public API | [Choose a sample](#examples) · [umouse_sdk.h](include/umouse_sdk.h) |
-| Linux / UOS / Kylin / FangDe packages, compatible hardware, and evaluation units | [Access and technical support](#hardware-access) |
+| Compatible hardware and evaluation units | [Access and technical support](#hardware-access) |
 
 ## Quick Start
 
@@ -30,15 +32,14 @@ Requires compatible SoniCloud hardware or your own hardware adapted through RAW 
    cd mouse-sdk
    ```
 
-2. Download the ZIP matching your OS and architecture above. Extract it into the repository root and confirm that `uMouseSdk/include/umouse_sdk.h` and the SDK libraries are present. The same two platform packages are also available in [packages/](packages/).
-3. Connect compatible hardware, then build and run the minimal sample from the repository root. On Windows, use an **x64 MSVC developer command prompt**; on macOS, install Xcode Command Line Tools.
+2. Download the package matching your OS and architecture above. Extract it into the repository root: Windows/macOS yield `uMouseSdk/` (header in `uMouseSdk/include/`, libraries in `bin\` / `lib\`); Linux yields `linux-x64/` or `linux-arm64/`. All platform packages are also available in [packages/](packages/).
+3. Connect compatible hardware, then build and run the minimal sample from the repository root. On Windows, use an **x64 MSVC developer command prompt**; on macOS, install Xcode Command Line Tools; on Linux, gcc/clang.
 
 **Windows x64:**
 
 ```bat
-cl /I uMouseSdk\include demo\demo.c /Fe:umouse-demo.exe /link /LIBPATH:uMouseSdk uMouseSdk.lib
-set "PATH=%CD%\uMouseSdk;%PATH%"
-umouse-demo.exe
+cl /I uMouseSdk\include demo\demo.c /Fe:uMouseSdk\bin\umouse-demo.exe /link /LIBPATH:uMouseSdk\lib uMouseSdk.lib
+uMouseSdk\bin\umouse-demo.exe
 ```
 
 **macOS ARM64:**
@@ -48,7 +49,17 @@ cc -IuMouseSdk/include demo/demo.c -LuMouseSdk -luMouseSdk -Wl,-rpath,@executabl
 ./umouse-demo
 ```
 
-Keep the packaged runtime libraries alongside the main SDK library. See the package README for Windows DLL and VC runtime loading details. On macOS, allow Bluetooth access when first using BLE; the package includes its FFmpeg libraries, so no separate installation is needed.
+**Linux x64 / ARM64 (UOS / Kylin / FangDe / generic distros):**
+
+```sh
+tar -xzf uMouseSdk_0.5.0_Linux_x64.tar.gz          # use the arm64 package on ARM machines
+sudo bash linux-x64/udev/install_udev_rule.sh        # one-time: hidraw access (replug the dongle)
+cc -Ilinux-x64/include -Llinux-x64/lib demo/demo.c -luMouseSdk \
+   -Wl,-rpath,'$ORIGIN/../lib' -o linux-x64/bin/umouse-demo
+./linux-x64/bin/umouse-demo
+```
+
+Keep the packaged runtime libraries alongside the main SDK library. The 0.5.0 Windows package no longer bundles VC runtime DLLs — install the [VC++ 2015-2022 Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe) if `MSVCP140/VCRUNTIME140` are missing. On macOS, allow Bluetooth access when first using BLE. Linux packages bundle their FFmpeg libraries (same-directory `$ORIGIN` lookup with the main library), so no separate installation is needed; they also include the `umouse_v1_test` protocol regression and the `umouse_demo6` clip-on mic sample, ready to run after extraction.
 
 The sample prints the SDK version, followed by `[connected]` when a device comes online, then device events and audio lengths. Received PCM is saved to `out.pcm`. Press Enter to exit. **A version string confirms library loading; use device connection events and callback data to confirm the hardware connection.**
 
@@ -70,10 +81,11 @@ Core sequence: **register callbacks → `um_sdk_init()` → run your application
 ## Capabilities
 
 - **Device discovery and connection:** plug-and-play USB 2.4G receivers, BLE scanning and automatic takeover, USB-preferred channel selection, and runtime switching with stable device identity (SN) across channels.
+- **Standalone clip-on microphone (clipMic, 0.5.0):** built-in support for new-protocol V1.x devices — online TX count / per-channel battery, single-click-alternate voice key, noise-suppression and capture-gain control (`um_set_noise_suppression`), meeting pause/resume, production SN writing; coexists with smart mice in one process, with zero changes to existing integrations.
 - **Multiple devices:** units of the same model can share a rule; configurable defaults are 4 devices per rule and 8 globally, with independent parsing per device.
-- **Key events:** speech / translation / M / AI / capture keys with down, up, hold, and click actions. Unsupported key types pass through as raw `code` values, without application-specific mapping.
+- **Key events:** speech / translation / M / AI / capture keys with down, up, hold, and click actions (double-click additionally on the new protocol). Unsupported key types pass through as raw `code` values, without application-specific mapping.
 - **JSON device events:** SN, battery, meeting state, DPI broadcasts, meeting lifecycle and exclusive scheduling, plus pairing, device-count, and BLE-link-count warnings.
-- **Audio:** built-in SBC / ADPCM and other decoding to PCM (16 kHz / 16-bit / mono), or raw encoded blocks for application-side decoding.
+- **Audio:** built-in SBC / ADPCM and other decoding to PCM (16 kHz / 16-bit / mono), or raw encoded blocks for application-side decoding (the clip-on mic's product audio flows through a standard UAC microphone captured by the application — a reference implementation ships in the package).
 - **RAW mode:** custom handshake, device matching, SN extraction, and protocol parsing, with bidirectional transfer through `um_write_raw`.
 - **Diagnostics:** process crash records excluding application data, internal logging controls, and queue-health reporting.
 
@@ -81,15 +93,13 @@ Core sequence: **register callbacks → `um_sdk_init()` → run your application
 
 | OS | Architecture | USB | BLE | Distribution |
 |---|---|---|---|---|
-| Windows 10 / 11 | x64 | ✅ | ✅ | [Public download](https://github.com/SonicloudTech/mouse-sdk/releases/download/v0.4.20/uMouseSdk_0.4.20_Windows_10-11_x64.zip) |
-| macOS 11+ | ARM64 (Apple Silicon) | ✅ | ✅ | [Public download](https://github.com/SonicloudTech/mouse-sdk/releases/download/v0.4.20/uMouseSdk_0.4.20_macOS_11_arm64.zip) |
-| UOS (UnionTech) | x86_64 / ARM64 | ✅ | ✅ | [Contact us](#hardware-access) |
-| Kylin | x86_64 / ARM64 | ✅ | ✅ | [Contact us](#hardware-access) |
-| FangDe | x86_64 / ARM64 | ✅ | ✅ | [Contact us](#hardware-access) |
-| Generic Linux | x86_64 | ✅ | ✅ | [Contact us](#hardware-access) |
+| Windows 10 / 11 | x64 | ✅ | ✅ | [Public download (0.5.0)](https://github.com/SonicloudTech/mouse-sdk/releases/download/v0.5.0/uMouseSdk_0.5.0_Windows_10-11_x64.zip) |
+| UOS / Kylin / FangDe / generic Linux | x86_64 | ✅ | ✅ | [Public download (0.5.0)](https://github.com/SonicloudTech/mouse-sdk/releases/download/v0.5.0/uMouseSdk_0.5.0_Linux_x64.tar.gz) |
+| UOS / Kylin / FangDe / generic Linux | ARM64 | ✅ | ✅ | [Public download (0.5.0)](https://github.com/SonicloudTech/mouse-sdk/releases/download/v0.5.0/uMouseSdk_0.5.0_Linux_arm64.tar.gz) |
+| macOS 11+ | ARM64 (Apple Silicon) | ✅ | ✅ | [Public download (still 0.4.20)](https://github.com/SonicloudTech/mouse-sdk/releases/download/v0.4.20/uMouseSdk_0.4.20_macOS_11_arm64.zip) |
 | macOS (Intel) | x86_64 | ✅ | ✅ | [Contact us](#hardware-access) |
 
-The internal SDK source uses CMake to build for different operating systems and architectures, with a shared public C ABI and JSON event protocol. **This repository distributes packages and integration resources, not the complete SDK source.** Windows x64 and macOS ARM64 packages are publicly downloadable; contact us for the other combinations above. Binaries are built separately for each OS and architecture and are not interchangeable; Linux distributions also require matching packages.
+The internal SDK source uses CMake to build for different operating systems and architectures, with a shared public C ABI and JSON event protocol. **This repository distributes packages and integration resources, not the complete SDK source.** Binaries are built separately for each OS and architecture and are not interchangeable; **Linux packages are per CPU architecture only** — one binary per architecture covers any system with glibc ≥ 2.28 (glibc 2.28 baseline build, C++ runtime statically linked, FFmpeg bundled), verified on real UOS x64 / ARM64 (Phytium D2000) machines. Linux and Windows packages are currently 0.5.0; the macOS package is still 0.4.20 (no clipMic support).
 
 ## Language Integration
 
@@ -115,11 +125,12 @@ For AI agents operating a physical mouse, see [mouse-mcp (uMouse MCP server)](ht
 ```text
 ├── README.md                    Chinese README
 ├── README.en.md                 English README
-├── docs/第三方接入说明.md        Chinese integration guide v2.2
-├── docs/Integration-Guide.en.md  English integration guide v2.2
+├── docs/第三方接入说明.md        Chinese integration guide v2.3
+├── docs/Integration-Guide.en.md  English integration guide v2.3
 ├── include/umouse_sdk.h          Public C ABI header
 ├── demo/                        demo.c / demo2.c / demo3.c / demo4.c
-├── packages/                    SDK 0.4.20: Windows x64 / macOS ARM64 ZIPs
+├── packages/                    SDK 0.5.0: Windows x64 ZIP / Linux x64·arm64 tar.gz
+│                                (plus a macOS ARM64 ZIP, still 0.4.20)
 ├── img/                         Contact QR code
 ├── LICENSE                      MIT sample-code license
 ├── THIRD_PARTY_LICENSES.txt      Third-party notices
@@ -145,7 +156,7 @@ Contact **SoniCloud (安徽声云智能科技有限公司)** for compatible hard
 
 Sample code under `demo/` is released under the [MIT License](LICENSE). SDK binaries, proprietary device protocols, and some documents may contain proprietary content belonging to SoniCloud or its partners; the project is not open source as a whole. Commercial use is governed by the accompanying notices and the agreement between the parties. The SDK does not replace application-side speech recognition or business mapping. Do not use proprietary protocols for unauthorized hardware or products.
 
-SDK binaries dynamically link FFmpeg (LGPL-2.1+, shipped as separate libraries that end users can replace) and statically embed HIDAPI (BSD-3-Clause). The macOS package uses a minimal FFmpeg build containing only the required audio decoders and no GPL components; its build configuration is in the package README. See the [third-party notices](THIRD_PARTY_LICENSES.txt), [LGPL text](COPYING.LGPLv2.1), and [HIDAPI license](LICENSE.hidapi-bsd) for attribution and use requirements.
+SDK binaries dynamically link FFmpeg (LGPL-2.1+, shipped as separate libraries that end users can replace) and statically embed HIDAPI (BSD-3-Clause), cpp-httplib (MIT), mbed TLS (Apache-2.0), and yyjson (MIT, audio-upload builds). The Linux and macOS packages use minimal FFmpeg builds containing only the required audio decoders and no GPL components; the Linux build configuration (FFmpeg 4.4.4) is in the package's THIRD_PARTY_LICENSES.txt and reproducible. See the [third-party notices](THIRD_PARTY_LICENSES.txt), [LGPL text](COPYING.LGPLv2.1), and [HIDAPI license](LICENSE.hidapi-bsd) for attribution and use requirements.
 
 <a id="faq"></a>
 
@@ -161,11 +172,11 @@ Yes, through the public C ABI: Python uses `ctypes`, Electron / Node.js can use 
 
 ### Why does the library fail to load even when uMouseSdk.dll exists?
 
-Check the process architecture, library search path, and all runtime dependencies in the downloaded package. Keep its FFmpeg and VC runtime DLLs with the SDK and follow the package README's loading instructions. Do not copy only the main DLL. On macOS, keep the bundled dylibs together and allow Bluetooth access when using BLE.
+Check the process architecture, library search path, and all runtime dependencies in the downloaded package. Keep the bundled FFmpeg DLLs with the main library — same directory (`bin\` in the 0.5.0 package) or on `PATH` — and do not copy only the main DLL; the 0.5.0 package no longer bundles VC runtime DLLs, so install the VC++ 2015-2022 Redistributable (x64) when `MSVCP140/VCRUNTIME140` are missing. On macOS, keep the bundled dylibs together and allow Bluetooth access when using BLE; on Linux, keep `libuMouseSdk.so*` in the same directory as the bundled FFmpeg (loaded via the `$ORIGIN` rpath).
 
 ### Where are the Linux and ARM64 downloads?
 
-The current public [v0.4.20 release](https://github.com/SonicloudTech/mouse-sdk/releases/tag/v0.4.20) contains Windows x64 and macOS ARM64 packages. Linux, UOS, Kylin, FangDe, and other combinations listed in the [platform matrix](#platforms-and-architectures) are available through [technical support](#hardware-access). Request the exact OS and architecture; binaries are not interchangeable.
+Since the [v0.5.0 release](https://github.com/SonicloudTech/mouse-sdk/releases/tag/v0.5.0), Linux packages are publicly downloadable and **per CPU architecture** (x86_64 / aarch64): one binary per architecture covers UOS V20, Kylin V10, FangDe 5.0, and generic distros with glibc ≥ 2.28, and is interchangeable across those distros (verified by ABI audit and real-machine testing on UOS, both architectures); x86 ↔ ARM binaries are not interchangeable. macOS Intel remains available through [technical support](#hardware-access).
 
 ### Does the SDK include speech recognition or an MCP server?
 

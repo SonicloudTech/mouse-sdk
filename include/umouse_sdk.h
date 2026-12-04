@@ -130,11 +130,29 @@ UMSDK_API int um_set_work_mode_for(const char* rule_id, int mode);
  * 返回 1=已设置，0=SDK 已启动。 */
 UMSDK_API int um_set_device_limit(const char* rule_id, int max_devices);
 
+/* ---- 外部硬件接入的硬件层前提（USB）----
+ * 通过 um_set_usb_config / um_usb_add_match 接入自有硬件（非声云生产设备）时，
+ * 设备的 USB/HID 形态必须满足以下两条，否则通道层无法接管（公共 API 无参数
+ * 可旁路；接入配方示例见 demo/demo4.c）：
+ *
+ * 1. 数据通道必须是所指接口的【第一个 HID 顶层集合（collection）】，或独占
+ *    一个接口：同一接口下挂多个集合时（如 Col01 标准鼠标 + Col02 vendor
+ *    自定义…），通道层只接管枚举到的第一个集合，其余集合不进候选；iface
+ *    只能过滤接口号，无法指定集合。
+ * 2. 数据通道必须支持输出报告写入（Output Report 或 Feature Report 任一）：
+ *    USB 握手 = 先写探针（build_probe 回调生成，未注册用默认查询），写成功
+ *    才开 3.5s 读窗校验回应；两条写路径都被拒绝的端点直接判不可用。
+ * 建议（非硬性）：设备提供心跳/自发帧，静止状态也能完成识别；否则识别依赖
+ * 用户主动输入（按键/移动）产生帧。
+ */
+
 /* ---- USB（2.4G 接收器）识别标识 ---- */
 struct um_usb_config {
     unsigned short vid;         /* 厂商 ID；填 0 保留生产默认 0xABC9 */
     unsigned short pid;         /* 产品 ID；填 0 保留生产默认 0xCA89 */
-    int iface;                  /* 数据接口号；<0 表示不限接口（取第一个匹配 VID/PID 的） */
+    int iface;                  /* 数据接口号；<0 表示不限接口（取第一个匹配 VID/PID 的）。
+                                 * 注意：接口下挂多个 HID 集合时只接管第一个集合，无法
+                                 * 按集合选择（见上方【外部硬件接入的硬件层前提】） */
     unsigned char report_id;    /* HID report ID；填 0 保留生产默认 0x0A */
 };
 
@@ -256,7 +274,10 @@ UMSDK_API void um_register_disconnected(um_on_disconnected cb);
 UMSDK_API void um_register_message(um_on_message cb);
 UMSDK_API void um_register_audio(um_on_audio cb);
 UMSDK_API void um_register_raw_frame(um_on_raw_frame cb);   /* RAW 规则全帧透传；FULL 规则每台设备亦对称透传（v0.4.0） */
-UMSDK_API void um_register_usb_build_probe(um_usb_build_probe cb);       /* RAW 模式 USB 握手查询指令 */
+UMSDK_API void um_register_usb_build_probe(um_usb_build_probe cb);       /* RAW 模式 USB 握手查询指令
+                                                               *（探针须能被数据通道接受写入：
+                                                               * 写失败=不开读窗=端点不可用，
+                                                               * 见【外部硬件接入的硬件层前提】） */
 UMSDK_API void um_register_usb_validate_resp(um_usb_validate_resp cb);   /* RAW 模式 USB 握手回应校验 */
 UMSDK_API void um_register_ble_match_device(um_ble_match_device cb);    /* RAW 模式 BLE 目标设备识别 */
 UMSDK_API void um_register_usb_build_probe_for(const char* rule_id, um_usb_build_probe_ex cb);
@@ -308,6 +329,27 @@ UMSDK_API int um_meeting_create(const char* device_id);
 UMSDK_API int um_meeting_destroy(const char* device_id);
 UMSDK_API int um_meeting_pause(const char* device_id);
 UMSDK_API int um_meeting_resume(const char* device_id);
+
+/* ============================ V1.x 设置命令（clipMic v0.5.0） ============================
+ * 独立领夹麦（新版协议设备，ABC9:248A）专属，同步等 0x17 ACK：
+ * 返回 1=设备回 ACK 且 result=成功，0=失败/超时（≤~1s）/非新协议设备/未连接。
+ * 老 0x99 协议设备恒返回 0（无 ACK 体系）；对老设备请继续使用 um_write_raw。
+ * 结果同样以 {"type":"cmdAck",...} 事件异步上抛（本组 API 调用期间持全局服务锁，
+ * 并发调用其它 um_* 会阻塞至超时——与既有同步 API 纪律一致）。
+ * ⚠ 降噪查询勿用 0xA1（固件无纯查询子命令，act=0 会被执行为"关闭降噪"）；
+ *   当前抑制量经 deviceInfo 扩展字段 nsDb 回读。 */
+
+/* 降噪/拾音增益一帧同设：gain_db 拾音增益（有效域 0~20dB，出厂 +2），
+ * suppress_db 降噪抑制（0=无 / 10=1档 / 20=2档 / 30=3档）。即时生效并推送全部
+ * 在线 TX，设备 flash 持久化；实际生效值经 deviceInfo 的 nsDb/gainDb 回读确认。 */
+UMSDK_API int um_set_noise_suppression(const char* device_id, int gain_db, int suppress_db);
+
+/* 重置设备睡眠计时（RF 刷新全部在线 TX 空闲睡眠计时）。 */
+UMSDK_API int um_reset_sleep_timer(const char* device_id);
+
+/* 产测写 SN（16 个 hex 字符，MSB 在前）：0x33 写入 → 设备 ACK 后 SDK 自动 0x26
+ * 回读比对，比对一致才返回 1。写 flash 0x1F0000 + 内存即时生效，重启保持。 */
+UMSDK_API int um_write_sn(const char* device_id, const char* sn_hex16);
 
 #ifdef __cplusplus
 }
@@ -368,8 +410,10 @@ UMSDK_API int um_meeting_resume(const char* device_id);
  *    {"type":"warning","code":"<机读码>","text":"<可直接显示的中文提示>","data":{…}}
  *    宿主可把 text 原样弹给用户（已含完整句子），按 code 细分处理/本地化。
  *    当前 code：
- *      pairingBroken   BLE 配对/加密态损坏（删除设备重新配对即愈；期间端点
- *                      已隔离退避，不反复轰炸）。data: {endpoint,address,name}
+ *      pairingBroken   BLE 配对/加密态损坏（删除设备重新配对即愈；按 10s/20s
+ *                      递进重试确认（~35s 证据窗）后端点隔离退避，不反复轰炸——
+ *                      瞬态服务表缺失在窗口内恢复不会触发本告警）。
+ *                      data: {endpoint,address,name}
  *      deviceCountHigh 在线设备总数超限（默认 >6 台）。data: {total,limit}
  *      bleLinkHigh     在线 BLE 链路数超限（默认 >1 条，即第 2 条起）。多活链
  *                      挤占射频调度，Telink/ADPCM 族固件鼠标的语音投递自
@@ -385,6 +429,48 @@ UMSDK_API int um_meeting_resume(const char* device_id);
  *      2=未连接，协议未定义值按未连接处理）。
  *    {"type":"lavalierMicBattery","battery":<0..100>}
  *      领夹麦克风电量上报（指令 0x13），单位 %，SDK 已钳 0..100。
+ *
+ * ======================= clipMic v0.5.0：独立领夹麦（新协议 V1.x）事件 =======================
+ * 适用：独立领夹麦系统（1×USB 接收器 ABC9:248A + 1~2×TX 麦克风）。协议方言由 SDK
+ * 在会话内按帧签名自动判定，宿主无需配置；同一 FULL 宿主可同时接老鼠标与本设备。
+ *
+ * 1) 按键（同一 keyEvent 结构，键/动作语义按方言扩展）：
+ *    新增键名："dpi"（DPI 键）、"light"（灯光切换键）；M1~M4 → key="m" index=1..4
+ *    （与老 M 键模型对齐）；键名沿用 speech/ai/translation/capture。
+ *    新增动作："doubleClick"（双击）；完整四态 down（长按按下）/up（长按抬起）/
+ *    click（单击）/doubleClick（双击）。语音键 down/up 实义=开启/结束录音。
+ *    未知键型 → key="raw"（code=键型原值），与老协议透传语义一致。
+ *
+ * 2) 设备信息（扩展字段，仅新协议设备携带；battery/deviceType/status 与老协议同义）：
+ *    {"type":"deviceInfo","sn":"…","battery":<0..100>,"deviceType":"usb|ble",
+ *     "status":"normal|meeting",
+ *     "model":<0鼠标/1键盘/2领夹麦/3金手指>,
+ *     "connMode":<0USB/1:2.4G/2BLE>,"txOnline":<0无/1一台/2两台>,
+ *     "fw":<16bit 固件版本 TX<<8|RX>,"fwTx":<TX 版本>,"fwRx":<RX 版本>,
+ *     "dpi":<当前 DPI 档 0~3>,"micType":<1设备麦克风/2电脑麦克风>,
+ *     "capability":<能力等级>,"batteryL":<左声道电量|255=未连>,
+ *     "batteryR":<右声道电量，无该字段/未连=-1>,
+ *     "nsDb":<当前降噪抑制 dB，无该字段=-1>,"gainDb":<当前拾音增益 dB，无该字段=-1>}
+ *    旧固件 15B/18B/19B INFO 帧向后兼容：缺失字段置 -1；内容不变时抑制重复上报
+ *    （状态变化立即凸显）。
+ *
+ * 3) 命令应答（新协议统一 ACK 体系；0x17 帧，result=1 为协议语义"成功"）：
+ *    {"type":"cmdAck","cmd":<命令码十进制>,"result":<1成功/0失败>,"seq":<帧序号,有则带>}
+ *    um_set_noise_suppression / um_reset_sleep_timer / um_write_sn 的同步返回值
+ *    即 ACK 结果；本事件供 um_set_dpi / um_meeting_* 等异步命令的结果观测。
+ *
+ * 4) 会议（复用 meetingCreated/meetingDestroyed；新增暂停/恢复）：
+ *    {"type":"meetingPaused"} / {"type":"meetingResumed"}
+ *    新协议固件当前对 0x2A/0x2B 不回 0x15 应答（已知缺口）——SDK 按命令下发结果
+ *    认定会议状态（30s 心跳自动保活，设备 120s 无心跳自退）；固件补上应答后以
+ *    0x15 回显为权威（SDK 自动去重）。会议音频走 UAC 时断流看门狗对新协议设备
+ *    豁免（会议存活不可经音频观测）。
+ *
+ * 5) 告警（warning 信封，新协议设备专属 code）：
+ *    snAllFF             SN 未烧录（全 FF）——多台未烧录设备互抢身份。
+ *    voicePacketLoss     0x12/0x13 语音 16bit 计数跳变（每录音段至多一次）。
+ *                        data: {expect,got}
+ *    voiceCodecUnsupported 语音编码为 opus（SDK 暂不支持私有帧解码；音频可走 UAC）。
  */
 
 #endif /* UMOUSE_SDK_H */

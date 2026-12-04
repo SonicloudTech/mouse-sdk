@@ -1,12 +1,13 @@
-# SoniCloud Smart Mouse SDK · Integration Guide (v0.4.20)
+# SoniCloud Smart Mouse SDK · Integration Guide (v0.5.0)
 
 Languages: [简体中文](第三方接入说明.md) · **English**
 
 | Item | Content |
 |---|---|
 | Product | SoniCloud Smart Mouse SDK (dynamic library `uMouseSdk`) |
-| SDK version | **0.4.20** (as returned by `um_sdk_version()`) |
-| Document version | v2.2 (aligned with 0.4.20: delivery as a release repository + single-library platform packages, platform matrix updated to actual delivery channels, macOS dependency/permission notes corrected, FAQ multi-device wording and threading model synced with reality; English translation of the Chinese v2.2) |
+| SDK version | **0.5.0** (as returned by `um_sdk_version()`) |
+| Document version | v2.3 (aligned with SDK 0.5.0, changes listed in "What's new" below; v2.2 was the 0.4.20 baseline: delivery as a release repository + single-library platform packages, platform matrix updated to actual delivery channels, macOS dependency/permission notes corrected, FAQ multi-device wording and threading model synced with reality) |
+| What's new | **v2.3 / SDK 0.5.0 (clipMic)**: built-in support for the **standalone clip-on microphone** (new V1.x protocol) — device, events and new APIs in "12. Standalone Clip-on Microphone"; zero changes for existing mouse integrations. Also updated: **Xinchuang Linux delivery** (glibc 2.28 baseline, one binary per CPU arch covering UOS / Kylin / FangDe, FFmpeg bundled with the package, one-shot udev script, in-package README quick-start and no-compile verification tools — verified on real UOS x64 + ARM64 (Phytium D2000) machines) — see the support matrix and sections 2 / 3.3 / 4.1 / 8.2 and Q7. Other chapters remain on the 0.4.20 baseline. |
 | Audience | Third-party integrators |
 | Form factor | One dynamic library + one header file (pure C ABI) |
 | Device identity | `device_id` = device SN (multi-device model; single-device compatibility path in 5.6) |
@@ -43,47 +44,64 @@ Two work modes are provided (`um_set_work_mode`):
 | OS | Architecture | Connections | Package |
 |---|---|---|---|
 | Windows 10 / 11 | x64 | USB ✅ / BLE ✅ | This repository `packages/` |
-| macOS 11+ | arm64 (Apple Silicon) | USB ✅ / BLE ✅ | This repository `packages/` |
-| UOS (UnionTech) | x86 (amd64) / ARM64 (aarch64) | USB ✅ / BLE ✅ | Contact sales |
-| Kylin | x86 (amd64) / ARM64 (aarch64) | USB ✅ / BLE ✅ | Contact sales |
-| FangDe | x86 (amd64) / ARM64 (aarch64) | USB ✅ / BLE ✅ | Contact sales |
-| Generic Linux | x86 (amd64) | USB ✅ / BLE ✅ | Contact sales |
+| macOS 11+ | arm64 (Apple Silicon) | USB ✅ / BLE ✅ | This repository `packages/` (still 0.4.20) |
+| UOS (UnionTech) | x86 (amd64) / ARM64 (aarch64) | USB ✅ / BLE ✅ | This repository `packages/` (0.5.0 tar.gz) |
+| Kylin | x86 (amd64) / ARM64 (aarch64) | USB ✅ / BLE ✅ | This repository `packages/` (0.5.0 tar.gz) |
+| FangDe | x86 (amd64) / ARM64 (aarch64) | USB ✅ / BLE ✅ | This repository `packages/` (0.5.0 tar.gz) |
+| Generic Linux | x86 (amd64) | USB ✅ / BLE ✅ | This repository `packages/` (0.5.0 tar.gz) |
 | macOS (Intel) | x86_64 | USB ✅ / BLE ✅ | Contact sales |
 
-> **Important**: the dynamic libraries are **built per platform** and are not interchangeable — pick the package matching your deployment target. Although UOS / Kylin / FangDe are all Linux/glibc, system library versions differ; use the package built for each system.
+> **Important**: binaries are not interchangeable across Windows / macOS / Linux. **Linux packages are per CPU architecture** (x86_64 / aarch64): one binary per architecture covers UOS V20, Kylin V10, FangDe 5.0 and any system with glibc ≥ 2.28 (built on a glibc 2.28 baseline, C++ runtime statically linked into the main library, FFmpeg bundled) — no per-distro adaptation needed.
+>
+> **Currently published package versions**: Windows x64 and both Linux architectures = **0.5.0** (with chapter 12 clipMic support); macOS ARM64 is still 0.4.20 (no clipMic; this line will be updated once the 0.5.0 macOS build ships).
 
 ---
 
 ## 2. Package Structure
 
-The SDK ships as a **single library + header + dependency closure**. This repository's `packages/` provides the Windows and macOS packages (zip); unzipping either yields a self-contained `uMouseSdk/` directory. License files and the C sample sources (`demo/`) live at the repository root.
+The SDK ships as a **single library + header + dependency closure**. This repository's `packages/` provides the Windows x64 (zip) and Linux x86_64 / aarch64 (tar.gz) 0.5.0 packages plus the macOS ARM64 package (zip, still 0.4.20). License files and the C sample sources (`demo/`) live at the repository root.
 
 ```
 <release repository>/
 ├── include/umouse_sdk.h       # the single public header (identical to the one in packages)
-├── demo/                      # C sample sources (demo.c / demo2.c / demo3.c)
-├── packages/                  # platform packages (zip)
+├── demo/                      # C sample sources (demo.c / demo2.c / demo3.c / demo4.c)
+├── packages/                  # platform packages (zip / tar.gz)
 ├── THIRD_PARTY_LICENSES.txt   # third-party notices
 ├── COPYING.LGPLv2.1           # LGPL v2.1 full text (FFmpeg)
 └── LICENSE.hidapi-bsd         # HIDAPI BSD-3-Clause full text
 ```
 
-### Windows package (uMouseSdk_0.4.20_Windows_10-11_x64.zip)
+### Windows package (uMouseSdk_0.5.0_Windows_10-11_x64.zip)
 
 ```
 uMouseSdk/
-├── uMouseSdk.dll             # main library
-├── uMouseSdk.lib             # link-time import library (MSVC; ignored with LoadLibrary)
-├── avcodec-58.dll            # FFmpeg runtime dependency (LGPL, dynamically linked)
-├── avutil-56.dll
-├── msvcp140.dll              # VC++ runtime copies (loading notes in the package README)
-├── vcruntime140.dll
-├── vcruntime140_1.dll
+├── bin/                      # main library + runtime deps (same directory as the bundled demos)
+│   ├── uMouseSdk.dll             # main library
+│   ├── avcodec-58.dll            # FFmpeg runtime dependency (LGPL, dynamically linked)
+│   ├── avutil-56.dll
+│   ├── umouse_demo.exe           # bundled integration samples: demo minimal / demo2 RAW
+│   ├── umouse_demo2.exe          #   passthrough / demo3 multi-device / demo6 clip-on mic
+│   ├── umouse_demo3.exe          #   FULL (recommended starting point)
+│   └── umouse_demo6.exe
+├── lib/uMouseSdk.lib         # link-time import library (MSVC; ignored with LoadLibrary)
 ├── include/umouse_sdk.h
-└── README.md                 # loading (PATH / LOAD_WITH_ALTERED_SEARCH_PATH / CRT preloading)
+├── host-samples/             # clip-on mic UAC capture + streaming ASR reference (JS,
+│                             #   verified on real hardware, see host-samples/README.md)
+├── licenses/                 # third-party licenses (yyjson, etc.)
+├── COPYING.LGPLv2.1, etc.
+└── Host Integration Guide 0.5.0 (increment).md    # 0.4.20 → 0.5.0 migration guide (in Chinese)
 ```
 
+> Since 0.5.0 the package layout is layered (bin / lib / include); 0.4.20 was flat — replace the
+> whole directory when upgrading. The VC++ runtime (MSVCP140 / VCRUNTIME140) is **no longer
+> bundled** in 0.5.0: install the **VC++ 2015-2022 Redistributable (x64)** on machines that lack
+> it (UCRT ships with Windows 10+). At runtime place your executable in the same directory as
+> the DLLs in `bin\`, or add that directory to `PATH`.
+
 ### macOS package (uMouseSdk_0.4.20_macOS_11_arm64.zip)
+
+(No 0.5.0 macOS build yet: the currently published package remains 0.4.20, without chapter 12
+clipMic support; all other mouse capabilities match this document.)
 
 ```
 uMouseSdk/
@@ -95,9 +113,27 @@ uMouseSdk/
 └── README.md
 ```
 
-### Xinchuang platforms / Generic Linux / macOS Intel (x86_64)
+### Xinchuang / Generic Linux (x86_64 / aarch64)
 
-Packages for these platforms are outside this repository's releases — contact sales. Their layout is `include/ + lib/libuMouseSdk.so`; integration is identical to the steps below.
+Linux packages (tar.gz, published in this repository's `packages/` and on GitHub Releases) are
+provided **per CPU architecture**; one binary per architecture covers UOS V20 / Kylin V10 /
+FangDe 5.0 and any system with glibc ≥ 2.28 (a quick-start README is included in the package):
+
+```
+linux-x64/ (linux-arm64 is structurally identical)
+├── bin/                       # demos and test executables (umouse_demo~demo6,
+│                              #   umouse_v1_test protocol regression, umouse_acceptance
+│                              #   on-device acceptance)
+├── lib/                       # libuMouseSdk.so.0 + bundled FFmpeg (libavcodec.so.58 /
+│                              #   libavutil.so.56, $ORIGIN same-directory lookup — no
+│                              #   FFmpeg install needed on the target system)
+├── include/umouse_sdk.h
+├── udev/                      # 70-umouse.rules + install_udev_rule.sh
+├── licenses/ etc.
+└── README.md                  # usage manual (quick start / integration / troubleshooting)
+```
+
+(For macOS Intel, contact sales.)
 
 > The `include/umouse_sdk.h` file is identical on all platforms. You only ever `#include` this one header.
 
@@ -109,20 +145,19 @@ The fastest verification path: build and run the bundled sample source (`demo/de
 
 ### 3.1 Windows
 
-Unzip `packages/uMouseSdk_0.4.20_Windows_10-11_x64.zip`, then at the repository root:
+Unzip `packages/uMouseSdk_0.5.0_Windows_10-11_x64.zip`, then at the repository root:
 
 ```bat
-REM MSVC developer command prompt
-cl /I uMouseSdk\include demo\demo.c /Fe:demo.exe /link /LIBPATH:uMouseSdk uMouseSdk.lib
-
-REM Add the package directory to the process PATH before running
-REM (the DLL directory is not on the default search path)
-set PATH=%CD%\uMouseSdk;%PATH%
-demo.exe
+REM MSVC developer command prompt: build straight into the package's bin\
+REM (same directory as the main library, no PATH setup needed)
+cl /I uMouseSdk\include demo\demo.c /Fe:uMouseSdk\bin\demo.exe /link /LIBPATH:uMouseSdk\lib uMouseSdk.lib
+uMouseSdk\bin\demo.exe
 ```
 
-(MinGW: `gcc -IuMouseSdk/include demo/demo.c -LuMouseSdk -luMouseSdk -o demo.exe`.
-Full loading notes are in the package README: PATH prepend / `LoadLibraryExW` + `LOAD_WITH_ALTERED_SEARCH_PATH` / VC++ runtime preload order.)
+(MinGW: `gcc -IuMouseSdk/include demo/demo.c -LuMouseSdk/lib -luMouseSdk -o uMouseSdk/bin/demo.exe`.
+When deploying elsewhere: place your executable in the same directory as the DLLs in `bin\`, or
+add that directory to `PATH` (`LoadLibraryExW` + `LOAD_WITH_ALTERED_SEARCH_PATH` also works);
+see the VC++ runtime note in section 2, Windows package.)
 
 ### 3.2 macOS
 
@@ -137,12 +172,12 @@ The first run requests Bluetooth permission; USB (2.4G dongle) works plug-and-pl
 
 ### 3.3 Linux / Xinchuang systems
 
-Xinchuang / generic Linux packages come through sales (`include/ + lib/libuMouseSdk.so`); build as above (link `-luMouseSdk`). USB requires the device access permission to be installed first (see "8. Platform Notes").
+Xinchuang / generic Linux packages are published in this repository's `packages/` (tar.gz, per CPU architecture, containing `bin/ + lib/ + include/ + udev/`); build as above (link `-luMouseSdk`). The package's `bin/` includes all demo and test executables (including `umouse_v1_test` protocol regression and `umouse_acceptance` on-device acceptance) — ready to run after extraction. **FFmpeg is bundled with the package (loaded via `$ORIGIN` same-directory lookup), no install needed on the target system**. USB requires device access permissions — install them with the bundled `udev/install_udev_rule.sh` one-shot script (see 8.2). For the quick start and integration details see the README.md inside the package.
 
 Expected output (illustrative):
 
 ```
-声云智能鼠标 SDK demo, version 0.4.20
+声云智能鼠标 SDK demo, version 0.5.0
 [连接] 000AEB20... via USB
 [事件] 000AEB20... {"type":"deviceInfo","sn":"000AEB20...","battery":50,"deviceType":"usb","status":"normal"}
 [audio len=] 320
@@ -164,8 +199,8 @@ The SDK is a **pure C ABI** callable from virtually every mainstream language. C
 **Compile/link:**
 
 - Header: add the package's `include/` to your include path;
-- Windows (MSVC): link `uMouseSdk.lib` from the package; at runtime place all DLLs from the package next to your executable (or add the package directory to `PATH`);
-- Linux: link `-luMouseSdk` (`-L<package>/lib`), set `LD_LIBRARY_PATH` or use the rpath `$ORIGIN`;
+- Windows (MSVC): link `lib\uMouseSdk.lib` from the package; at runtime place your executable in the same directory as the DLLs in the package's `bin\` (or add `bin\` to `PATH`);
+- Linux: link `-luMouseSdk` (`-L<package>/lib`), preferably with the link-time rpath `-Wl,-rpath,'$ORIGIN/../lib'` (or `LD_LIBRARY_PATH=<package>/lib` at runtime); **`libuMouseSdk.so*` must be deployed in the same directory as the bundled `libavcodec.so.58*` / `libavutil.so.56*`** (the main library loads the bundled FFmpeg via `$ORIGIN`);
 - macOS: link `-luMouseSdk` (`-L<package>/uMouseSdk`), use `@loader_path` as rpath.
 
 **Minimal example (FULL mode):**
@@ -397,7 +432,7 @@ void        um_enable_crash_report(int enable);
 |---|---|
 | `um_sdk_init` | Initializes and starts the SDK (internally starts device monitoring plus per-device parsing/audio-decode threads; events are dispatched on a single thread). `debug != 0` enables internal logging. **Register callbacks before calling this.** |
 | `um_sdk_close` | Stops and releases SDK resources (idempotent, may be called repeatedly). Call once before exit. |
-| `um_sdk_version` | Returns the version string (e.g. `"0.4.20"`); static string, valid for the whole process lifetime. |
+| `um_sdk_version` | Returns the version string (e.g. `"0.5.0"`); static string, valid for the whole process lifetime. |
 | `um_enable_crash_report` | Process-level crash recorder switch, **on by default**. When enabled, an unhandled crash writes `umouse_crash-<timestamp>.log` into the **current working directory** (exception code, fault address, faulting module, raw stack, SDK version; the latest 10 files are kept — older ones are cleaned at the next `um_sdk_init`). Technical diagnostics only — no token/SN business data. `enable=0` disables; callable before `um_sdk_init` or at any time, effective immediately. Disable if the host has its own crash capture (Breakpad/crashpad) to avoid double-writing. |
 
 ### 5.2 Configuration
@@ -542,7 +577,7 @@ int um_meeting_resume(const char* device_id);       /* resume the meeting */
 >
 > **Audio source: first come, first served** (default policy): when several devices capture simultaneously, the first device to produce audio holds the audio source until **its capture segment ends** (speech key release / device offline); other devices are muted in the SDK layer during that time — their keyEvents are still reported, and the host can show an "occupied" hint. The next capture segment starts first-come-first-served again. Use `um_set_audio_source` to pin a device explicitly (see 5.7).
 >
-> **DPI note**: the `level` passed to `um_set_dpi` is a **firmware-specific level byte** (protocol `03 22 <level>`) — not a 1..N index and not a DPI value. Mainstream firmware maps {800→21, 1200→32, 1600→42, 2400→63, 4000→4, 6000→5}; other firmware families encode differently (e.g. 0-based index). Build the level↔byte mapping per channel/firmware yourself — the SDK only passes the byte through. Firmware does **not** acknowledge software DPI setting: a return of 1 only means the bytes were written to the transport; verify by cursor speed. `dpiChanged` events are unrelated to software setting (see 6.3).
+> **DPI note**: the `level` passed to `um_set_dpi` is a **firmware-specific level byte** (protocol `03 22 <level>`) — not a 1..N index and not a DPI value. Mainstream firmware maps {800→21, 1200→32, 1600→42, 2400→63, 4000→4, 6000→5}; other firmware families encode differently (e.g. 0-based index). Build the level↔byte mapping per channel/firmware yourself — the SDK only passes the byte through. A return of 1 only means the bytes were written to the transport; the firmware sends **no `0x2E` frame** for software settings, but reports the actual level in the next status frame's `data[4]` — check the subsequent `dpiChanged` (see 6.3), or the cursor speed.
 >
 > For `um_write_raw`, first check the active channel with `um_get_connection_mode`: USB frames carry a report_id prefix, BLE frames don't (per the target device's protocol).
 
@@ -674,9 +709,19 @@ Reported with heartbeats/audio; contains serial number, battery, connection type
 
 | Field | Description |
 |---|---|
-| `level` | level byte reported by firmware (encoding varies by firmware family) |
+| `level` | level byte reported by firmware (encoding varies by firmware family: in practice both 0-based level indices and "low byte of the DPI value" occur — interpret per your device model table) |
 
-> ⚠️ This event is **unrelated** to `um_set_dpi` — firmware does not acknowledge software DPI setting (zero feedback observed after sending). Only three triggers exist: hardware DPI key, connection established, transport mode switched; 2–3 consecutive frames are common (duplicates are normal). Verify software settings by cursor speed.
+> ⚠️ The firmware sends **no `0x2E` frame** for software DPI settings — after `um_set_dpi` the device merely changes the level encoding in its next status frame. To verify a software setting: watch whether `level` changes accordingly (see below), or check the cursor speed.
+>
+> **Behavior since 2026-12-02** (established on real hardware: the `data[4]` bytes of heartbeat `0x55` / battery·handshake-reply `0x00` / level `0x2E` frames are synonymous — all carry the device's current level encoding; previously only `0x2E` frames were parsed):
+>
+> | Moment | Behavior |
+> |---|---|
+> | Connection established | USB: the handshake reply (the response to `03 A0`) is parsed during identification, so a `dpiChanged` follows **immediately after** `connected` — the current level is known right after connecting; BLE: from the first status frame (period depends on firmware, observed 1 s). |
+> | Hardware DPI key / transport switch | Emitted when the `0x2E` frame or the status-frame encoding changes, with **same-value deduplication** (no more bursts of 2–3 duplicate events). |
+> | After `um_set_dpi` | The device reports the actual level in its next status frame: an encoding change emits one `dpiChanged`. If the firmware **rejected** the setting, the encoding stays unchanged and no event follows; compare `level` after roughly one status-frame period to tell whether it took effect. |
+>
+> Level encodings arriving during the identification window (before the SN frame) are not lost: they are re-emitted after `connected` at startup.
 
 ### 6.4 Meeting State
 
@@ -752,28 +797,48 @@ The output is selected by `um_set_audio_output_mode`:
 
 ### 8.2 Linux (UOS / Kylin / FangDe / generic distros)
 
-> This section applies to the Xinchuang / generic Linux packages obtained through sales (this repository does not publish those packages).
+> This section applies to the Xinchuang / generic Linux packages published in this repository (`linux-x64` / `linux-arm64` tar.gz under `packages/`).
 
-**① USB device access permission (important)**
+**① System baseline**: glibc ≥ 2.28 (UOS V20 / Kylin V10 / FangDe 5.0 all qualify; check with
+`ldd --version`). The delivered binaries are built on a Debian 10 (glibc 2.28) baseline with the
+C++ runtime statically linked — **one package per architecture (x86_64 / aarch64) covers all the
+systems above**, no per-distro adaptation needed.
+
+**② USB device access permission (important)**
+
+The package bundles the rule and installer script (covering the 2.4G mouse dongle ABC9:CA89 and
+the clip-on mic dongle ABC9:248A):
 
 ```bash
-echo 'KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="abc9", ATTRS{idProduct}=="ca89", MODE="0666"' \
-  | sudo tee /etc/udev/rules.d/70-umouse.rules
-sudo udevadm control --reload-rules
-sudo udevadm trigger
+sudo bash udev/install_udev_rule.sh     # installs + reloads + triggers, and adds the current user to plugdev
+# Replug the dongle afterwards; plain users can then access the device without sudo
 ```
 
-> Change `idVendor`/`idProduct` for other device models (check with `lsusb`). The Bluetooth (BlueZ) channel is not affected.
+> For other device models add/adjust `idVendor`/`idProduct` following the pattern in
+> `udev/70-umouse.rules` (check with `lsusb`). The Bluetooth (BlueZ) channel is not affected.
 
-**② Runtime dependencies**: dynamically links `libavcodec`, `libavutil`, `libudev`, `libdbus-1` (package names vary by distribution).
+**③ Runtime dependencies**: FFmpeg is **bundled with the package** (`libavcodec.so.58` /
+`libavutil.so.56` in the same directory as the main library, resolved via `$ORIGIN`) — the
+target system needs **no FFmpeg install**. Only `libudev.so.1` and `libdbus-1.so.3` are needed
+(both ship with every distro; install on demand if missing):
 
 ```bash
-sudo apt install libavcodec-extra libudev1 libdbus-1-3   # deb-based (libavutil comes with libavcodec)
+sudo apt install libudev1 libdbus-1-3    # deb-based
 # or
-sudo dnf install ffmpeg-libs systemd-libs dbus-libs       # rpm-based
+sudo dnf install systemd-libs dbus-libs  # rpm-based
 ```
 
-**③ Bluetooth**: requires the BlueZ service; some distros require the user to be in the `bluetooth` group.
+**④ Bluetooth**: requires the BlueZ service; some distros require the user to be in the `bluetooth` group.
+
+**⑤ Quick post-deployment verification** — the package ships no-compile verification tools:
+
+```bash
+cd <package>/bin
+./umouse_v1_test          # protocol regression (no device needed): expect 64/64, last line "# fail 0"
+./umouse_demo6            # plug the dongle, hold the voice key → "[AUD] pcm chunks" lines grow,
+                           # "total decoded audio" > 0 on exit
+./umouse_acceptance       # clip-on mic on-device acceptance (T1~T11, incl. noise-suppression readback / SN / OTA)
+```
 
 ### 8.3 macOS
 
@@ -859,10 +924,10 @@ um_sdk_close();   /* idempotent; stops threads and frees resources */
 - No. The SDK only passes `{"type":"keyEvent","key":"m","action":"down","index":1}`; what happens is your decision.
 
 **Q7: Are packages for different Xinchuang Linux systems (UOS / Kylin / FangDe) interchangeable?**
-- Not recommended. System library versions differ; swapping may fail to load the dynamic libraries.
+- **Yes, within the same architecture.** Linux packages are per x86_64 / aarch64 only, built on a glibc 2.28 baseline with FFmpeg bundled — no soname drift across distros (verified by ABI audit and real-machine testing on UOS, both architectures, before delivery). Different architectures (x86 ↔ ARM) are not interchangeable.
 
 **Q8: How do I confirm the SDK loaded correctly?**
-- `um_sdk_version()` should return `"0.4.20"`; NULL or a crash means the library was not loaded correctly.
+- `um_sdk_version()` should return `"0.5.0"`; NULL or a crash means the library was not loaded correctly.
 
 **Q9: When should I use RAW mode?**
 - When the hardware protocol differs from the default. If FULL can't parse it → use RAW passthrough and parse frames yourself.
@@ -873,7 +938,7 @@ um_sdk_close();   /* idempotent; stops threads and frees resources */
 
 ### Version
 
-- Current SDK version: **0.4.20** (query at runtime with `um_sdk_version()`);
+- Current SDK version: **0.5.0** (query at runtime with `um_sdk_version()`);
 - Upgrades keep the public C ABI backward compatible; new capabilities arrive as new JSON `type`s or new exported functions.
 
 ### Third-Party Components & Licenses
@@ -889,6 +954,61 @@ um_sdk_close();   /* idempotent; stops threads and frees resources */
 ### Proprietary Hardware Protocol
 
 The device's communication protocol is proprietary to the vendor; this SDK is authorized for external use. Integrators must not reverse the proprietary protocol for other purposes.
+
+---
+
+## 12. Standalone Clip-on Microphone (clipMic · new V1.x protocol, SDK 0.5.0)
+
+Since SDK 0.5.0 the **standalone clip-on microphone system** is supported out of the box
+(1× USB dongle + 1–2× TX transmitter microphones, Telink TL721X, new "uMouse Communication
+Protocol" V1.x). **The default rule already includes this device** — hosts need no
+configuration or registration (no `um_set_usb_config`, no RAW callbacks): events appear as
+soon as the dongle is plugged in. The protocol dialect is decided per session by frame
+signatures, so **existing mouse integrations need zero changes**, and both device classes can
+coexist in one process (`device_id` = each device's SN).
+
+### 12.1 Device and Transport Form
+
+| Item | Value |
+|---|---|
+| USB identity | VID `0xABC9` / PID `0x248A`, data interface 1 (vendor HID, report id 0x0A) |
+| Main audio channel | **UAC** (the dongle enumerates as a standard USB microphone, 48 kHz/16-bit) — system-level capture is implemented by the host itself (recording / ASR etc.); the SDK's `um_on_audio` only produces data when firmware sends private voice frames (0x12/0x13) |
+| Online TX count | via the `txOnline` field of `deviceInfo` (0 none / 1 one / 2 two); per-channel battery in `batteryL`/`batteryR` |
+| Meeting heartbeat | SDK keeps the 30 s protocol keepalive automatically; the device exits a meeting after 120 s without heartbeat |
+| Known limitations | ① prototype SNs may be unwritten (all FF; multiple units then steal each other's identity — the `snAllFF` warning flags it, production SN burning is the real fix); ② current firmware sends no ACK for meeting 0x2A/0x2B — the SDK infers meeting state from command delivery (command-driven); once firmware adds the replies, device echoes become authoritative (SDK deduplicates automatically); ③ meeting liveness cannot be observed via audio (UAC main channel), so the SDK exempts this device from the meeting stream watchdog |
+
+### 12.2 Event Differences (vs. the legacy mouse; details in the protocol notes at the end of umouse_sdk.h)
+
+| Event | New-protocol semantics |
+|---|---|
+| `keyEvent` | Four actions: `down` (long-press down) / `up` (long-press up) / `click` / **`doubleClick`**; new key names `dpi`, `light`; M1–M4 → `key:"m"` + `index:1..4`; the voice key's `down`/`up` semantics = **start/stop recording** |
+| `deviceInfo` | Extended fields: `model` (2 = clip-on mic), `connMode` (0 USB / 1 2.4G / 2 BLE), `txOnline`, `fwTx`/`fwRx`/`fw` (TX<<8\|RX), `dpi`, `micType`, `capability`, `batteryL`/`batteryR` (unlinked = 255→-1), `nsDb` (noise-suppression dB), `gainDb` (capture gain 0–20 dB); duplicate reports are suppressed while content is unchanged |
+| `cmdAck` | Command acknowledgement (unified ACK of the new protocol): `{"type":"cmdAck","cmd":<command code>,"result":<1 ok/0 fail>,"seq":<frame seq if present>}` |
+| `meetingPaused` / `meetingResumed` | Meeting pause/resume (new capability of the new protocol) |
+| `warning` new codes | `snAllFF` (SN unwritten) / `voicePacketLoss` (voice-count jump, once per recording segment) / `voiceCodecUnsupported` (opus private frames not decodable yet — audio can go through UAC) |
+
+### 12.3 New APIs (synchronous, waiting for ACK; only effective on new-protocol devices — always 0 on legacy devices)
+
+| Function | Description |
+|---|---|
+| `um_set_noise_suppression(id, gain_db, suppress_db)` | Noise suppression + capture gain set in one frame (gain 0–20 dB; suppression 0=off/10/20/30 dB). Read the effective values back via `nsDb`/`gainDb` in `deviceInfo`. **Do not use 0xA1 to query** (firmware has no pure-query subcommand — act=0 executes as "turn suppression off") |
+| `um_reset_sleep_timer(id)` | Reset the device sleep timer |
+| `um_write_sn(id, sn_hex16)` | Production SN write (16 hex chars): write → ACK → SDK automatically reads back and compares; returns 1 only on match |
+| `um_meeting_pause(id)` / `um_meeting_resume(id)` | Existing APIs; under the new protocol they additionally emit paused/resumed events |
+
+Returns 1 = device ACKed success (≤~1 s); 0 = failure/timeout/not a new-protocol device.
+During the call, other `um_*` calls may block until timeout (synchronous API discipline, see
+5.6). Results of existing asynchronous APIs (DPI / meeting etc.) can be observed via `cmdAck`
+events (current firmware sends no ACK for `um_set_dpi` on new-protocol devices).
+
+### 12.4 OTA Upgrade
+
+The firmware upgrade protocol (0xA4 subcommand family, RX local ≤256 KB / TX relay ≤1 MB,
+with reliability mechanisms such as OTA_WAKE wakeup, cross-sector repair frames and
+whole-image checksum re-staging) is carried by the **clip-on mic debug console / factory test
+tool** delivered alongside the SDK (via `um_write_raw` 64-byte frames + raw_frame passthrough;
+the SDK guarantees upgrade ACK frames are never mis-parsed). SDK-level `um_ota_*` APIs are
+planned for a later version.
 
 ---
 
@@ -950,12 +1070,18 @@ int main(void) {
 |---|---|---|---|
 | `keyEvent` | any key | `key`,`action`,`index?`,`code?` | `{"type":"keyEvent","key":"speech","action":"down"}` |
 | `deviceInfo` | heartbeat/audio report | `sn`,`battery`,`deviceType`,`status` | `{"type":"deviceInfo","sn":"000AEB20","battery":50,"deviceType":"usb","status":"normal"}` |
-| `dpiChanged` | DPI broadcast (hardware key / connection / mode switch; unrelated to setDpi) | `level` | `{"type":"dpiChanged","level":2}` |
+| `dpiChanged` | DPI broadcast (hardware key / connection / mode switch / status report after setDpi, see 6.3) | `level` | `{"type":"dpiChanged","level":2}` |
 | `meetingCreated` | meeting created | — | `{"type":"meetingCreated"}` |
 | `meetingDestroyed` | meeting ended | — | `{"type":"meetingDestroyed"}` |
 | `meetingBusy` | meeting command intercepted (global exclusivity) | `owner` | `{"type":"meetingBusy","owner":"…"}` |
 | `warning` | SDK warning (unified envelope, see 6.5) | `code`,`text`,`data` | `{"type":"warning","code":"pairingBroken","text":"…","data":{…}}` |
 | `queueOverflow` | host consuming too slowly (rate-limited) | `evicted`,`dropped` | `{"type":"queueOverflow","evicted":12,"dropped":0}` |
+| `cmdAck` | new-protocol command acknowledgement (clipMic 0.5.0, see 12.2) | `cmd`,`result`,`seq?` | `{"type":"cmdAck","cmd":163,"result":1}` |
+| `meetingPaused` / `meetingResumed` | meeting paused/resumed (clipMic 0.5.0) | — | `{"type":"meetingPaused"}` |
+
+**`keyEvent` key quick reference (clipMic extensions, see 12.2):** new `dpi`/`light` keys and
+the `doubleClick` action; M1–M4 → `key:"m"` + `index:1..4`; voice-key `down`/`up` = start/stop
+recording.
 
 **`keyEvent` key quick reference:**
 
@@ -976,7 +1102,7 @@ int main(void) {
 |---|---|---|
 | `um_sdk_init(int debug)` | void | initialize and start the SDK |
 | `um_sdk_close(void)` | void | stop and release resources (idempotent) |
-| `um_sdk_version(void)` | `const char*` | version string, e.g. "0.4.20" |
+| `um_sdk_version(void)` | `const char*` | version string, e.g. "0.5.0" |
 | `um_enable_crash_report(int enable)` | void | crash recorder switch (on by default) |
 
 ### Configuration
@@ -1013,6 +1139,9 @@ int main(void) {
 | `um_meeting_destroy(id)` | end the meeting |
 | `um_meeting_pause(id)` | pause the meeting |
 | `um_meeting_resume(id)` | resume the meeting |
+| `um_set_noise_suppression(id, gain, suppress)` | clipMic noise suppression + gain in one frame (synchronous, waits for ACK, see 12.3) |
+| `um_reset_sleep_timer(id)` | clipMic reset sleep timer (synchronous, waits for ACK, see 12.3) |
+| `um_write_sn(id, sn_hex16)` | clipMic production SN write + read-back compare (synchronous, see 12.3) |
 
 ---
 

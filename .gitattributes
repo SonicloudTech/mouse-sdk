@@ -8,3 +8,5 @@
 *.lib  binary
 *.rar  binary
 *.pdf  binary
+*.tar.gz binary
+*.tgz binary
